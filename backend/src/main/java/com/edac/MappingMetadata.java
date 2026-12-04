@@ -39,6 +39,17 @@ final class MappingMetadata {
             }}
             if(result.isEmpty())throw new SourceTableUnavailableException("Table missing, inaccessible, or metadata query returned no columns.");
             if(result.size()>5000)throw new IllegalArgumentException("Table exceeds the supported limit of 5,000 columns.");
+            if(result.stream().anyMatch(f->Arrays.asList(f.key().split(",")).contains("FK"))) {
+                var references=new HashMap<String,SortedSet<String>>();
+                try(var keys=connection.getMetaData().getImportedKeys(connection.getCatalog(),table.schema(),table.name())) {
+                    while(keys.next())references.computeIfAbsent(keys.getString("FKCOLUMN_NAME"),k->new TreeSet<>())
+                        .add(keys.getString("PKTABLE_NAME")+"."+keys.getString("PKCOLUMN_NAME"));
+                }
+                for(var field:result) {
+                    var targets=references.get(field.column().name());
+                    if(targets!=null)field.sourceMetadata().put("FOREIGN_KEY_REFERENCES",String.join(",",targets));
+                }
+            }
             return result;
         }
     }

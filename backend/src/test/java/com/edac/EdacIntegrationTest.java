@@ -328,6 +328,9 @@ class EdacIntegrationTest {
             long other=connection();mvc.perform(post("/api/connections/"+other+"/tables/"+csv.id()+"/options").with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{}" )).andExpect(status().isNotFound());
             var invalid=new MockMultipartFile("file","bad.csv","text/csv","Table Name,File Type,Load Strategy\nNEW_A,Master,Full\nNEW_B,Unknown,Delta".getBytes(StandardCharsets.UTF_8));
             mvc.perform(multipart(base+"/import").file(invalid).with(csrf())).andExpect(status().isBadRequest());assertThat(registry.tables(profile.id())).hasSize(3);
+            s.execute("ALTER TABLE MANUAL_A ADD LAST_MODIF_D TIMESTAMP");
+            db.update("INSERT INTO column_exclusion(table_id,column_name) VALUES(?,?)",manual.id(),"LAST_MODIF_D");
+            s.execute("ALTER TABLE DISCOVER_A ADD \"last_modif_d\" TIMESTAMP");
             byte[] workbook=workbooks.generate(profile.id(),List.of(manual.id(),csv.id(),entries.stream().filter(t->t.name().equals("DISCOVER_A")).findFirst().orElseThrow().id()));
             try(var wb=new XSSFWorkbook(new java.io.ByteArrayInputStream(workbook))){
                 var spec=wb.getSheetAt(0);var f=new org.apache.poi.ss.usermodel.DataFormatter();
@@ -337,7 +340,8 @@ class EdacIntegrationTest {
                 assertThat(spec.getRow(3).getCell(3).getStringCellValue()).isEqualTo("Daily");
                 assertThat(spec.getRow(4).getCell(3).getStringCellValue()).isEqualTo("Weekly");
                 assertThat(spec.getRow(5).getCell(3).getStringCellValue()).isEqualTo("Weekly");
-                assertThat(spec.getRow(3).getCell(4).getStringCellValue()).isEqualTo("Master");assertThat(spec.getRow(3).getCell(5).getStringCellValue()).isEqualTo("Full");
+                assertThat(spec.getRow(3).getCell(4).getStringCellValue()).isEqualTo("Master");assertThat(spec.getRow(3).getCell(5).getStringCellValue()).isEqualTo("Delta");
+                assertThat(spec.getRow(4).getCell(5).getStringCellValue()).isEqualTo("Full");
                 assertThat(spec.getRow(4).getCell(4).getStringCellValue()).isEqualTo("Tech Recon");assertThat(spec.getRow(5).getCell(5).getStringCellValue()).isEqualTo("Delta");
             }
             mvc.perform(multipart("/api/connections/"+other+"/tables/import").file(new MockMultipartFile("file","roundtrip.xlsx","application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",workbook)).with(csrf())).andExpect(status().isOk());
@@ -368,6 +372,8 @@ class EdacIntegrationTest {
                 assertThat(spec.getRow(4).getCell(2).getCellType()).isEqualTo(org.apache.poi.ss.usermodel.CellType.BLANK);
                 assertThat(spec.getRow(3).getCell(3).getStringCellValue()).isEqualTo("Daily");
                 assertThat(spec.getRow(3).getCell(7).getCellType()).isEqualTo(org.apache.poi.ss.usermodel.CellType.BLANK);
+                assertThat(spec.getRow(3).getCell(9).getCellType()).isEqualTo(org.apache.poi.ss.usermodel.CellType.BLANK);
+                assertThat(spec.getRow(4).getCell(9).getStringCellValue()).isEqualTo("CUSTOMER.ID");
                 assertThat(spec.getRow(2).getCell(2).getStringCellValue()).isEqualTo("Brief Description of file");
                 for(int r=3;r<=4;r++) {
                     var link=spec.getRow(r).getCell(1);

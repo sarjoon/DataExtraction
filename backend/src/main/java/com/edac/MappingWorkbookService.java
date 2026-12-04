@@ -26,11 +26,16 @@ public class MappingWorkbookService {
         var tables=ids.stream().map(id->registry.table(connectionId,id)).toList();
         // Skip unavailable source tables and disclose each omission in the workbook.
         var skipped=new LinkedHashMap<TableEntry,String>();
-        var fields=new LinkedHashMap<Long,List<MappingField>>();int count=0;
+        var fields=new LinkedHashMap<Long,List<MappingField>>();
+        var loadStrategies=new HashMap<Long,String>();int count=0;
         for(var table:tables) {
             var excluded=new HashSet<>(db.queryForList("SELECT column_name FROM column_exclusion WHERE table_id=?",String.class,table.id()));
             List<MappingField> included;
-            try {included=registry.mappingFields(connectionId,table.id()).stream().filter(f->!excluded.contains(f.column().name())).toList();}
+            try {
+                var sourceFields=registry.mappingFields(connectionId,table.id());
+                loadStrategies.put(table.id(),sourceFields.stream().anyMatch(f->"LAST_MODIF_D".equalsIgnoreCase(f.column().name()))?"Delta":"Full");
+                included=sourceFields.stream().filter(f->!excluded.contains(f.column().name())).toList();
+            }
             catch(SourceTableUnavailableException e) {skipped.put(table,e.getMessage());continue;}
             count+=included.size();if(count>50000)throw new IllegalArgumentException("Select fewer tables: the workbook limit is 50,000 included columns.");
             fields.put(table.id(),included);
@@ -106,10 +111,13 @@ public class MappingWorkbookService {
                 for(int c=0;c<36;c++)row.createCell(c).setCellStyle(specStyles[c]);
                 for(int c=0;c<36;c++)put(row.getCell(c),defaults[c]);
                 put(row.getCell(2),table.briefDescription());
-                put(row.getCell(3),table.updateFrequency());put(row.getCell(4),table.fileType());put(row.getCell(5),table.loadStrategy());
+                put(row.getCell(3),table.updateFrequency());put(row.getCell(4),table.fileType());put(row.getCell(5),loadStrategies.get(table.id()));
                 put(row.getCell(6),"B");
                 put(row.getCell(8),rows.stream().filter(f->f.key()!=null && Arrays.stream(f.key().split(",")).anyMatch(k->"PK".equalsIgnoreCase(k.trim())))
                     .map(f->f.column().name()).collect(java.util.stream.Collectors.joining(",")));
+                put(row.getCell(9),rows.stream().map(f->f.sourceMetadata().get("FOREIGN_KEY_REFERENCES"))
+                    .filter(Objects::nonNull).map(Object::toString).filter(s->!s.isBlank()).distinct()
+                    .collect(java.util.stream.Collectors.joining(",")));
                 put(row.getCell(0),++serial);put(row.getCell(1),label);
                 var comment=row.createCell(36);comment.setCellValue("New");comment.setCellStyle(newStyle);
                 var link=wb.getCreationHelper().createHyperlink(org.apache.poi.common.usermodel.HyperlinkType.DOCUMENT);
