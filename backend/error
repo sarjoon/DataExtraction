@@ -48,3 +48,59 @@ AND co.entity_dict_id=202
 AND co.code="BLOOMBERG"
 AND li.entity_dict_id=900
 AND li.code="#LIST#"
+
+
+SELECT
+    'Code',
+    RTRIM(it.code),
+    'BloombergDL',
+    REPLACE(
+        REPLACE(
+            REPLACE(sy.code, CHR(13)),
+            '+'
+        ),
+        '_'
+    )
+FROM AAAMAINDB.instrument_vw it
+JOIN AAAMAINDB.list_compo_vw lc
+    ON lc.object_id = it.id
+   AND lc.entity_dict_id = 900
+JOIN AAAMAINDB.list li
+    ON li.id = lc.list_id
+JOIN AAAMAINDB.synonym_vw sy
+    ON sy.object_id = it.id
+   AND sy.entity_dict_id = 900
+JOIN AAAMAINDB.codification_vw co
+    ON co.id = sy.codification_id
+WHERE INSTR(sy.code, '+') > 0
+  AND co.syn_entity_dict_id = 900
+  AND co.entity_dict_id = 202
+  AND co.code = 'BLOOMBERG'
+  AND li.entity_dict_id = 900
+  AND li.code = '#LIST#'
+
+UNION
+
+SELECT
+    'Code',
+    it.code,
+    'BloombergDL',
+    sy.code || ';ISIN'
+FROM AAAMAINDB.instrument_vw it
+JOIN AAAMAINDB.list_compo_vw lc
+    ON lc.object_id = it.id
+   AND lc.entity_dict_id = 900
+JOIN AAAMAINDB.list li
+    ON li.id = lc.list_id
+JOIN AAAMAINDB.synonym_vw sy
+    ON sy.object_id = it.id
+   AND sy.entity_dict_id = 900
+JOIN AAAMAINDB.codification_vw co
+    ON co.id = sy.codification_id
+WHERE INSTR(sy.code, '+') = 0
+  AND sy.code IS NOT NULL
+  AND co.syn_entity_dict_id = 900
+  AND co.entity_dict_id = 202
+  AND co.code = 'BLOOMBERG'
+  AND li.entity_dict_id = 900
+  AND li.code = '#LIST#';
